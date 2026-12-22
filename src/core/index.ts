@@ -38,3 +38,5 @@ export {
 } from "./errors.js";
 export { loadPolicyFromJson, parsePolicyConfig, policyConfigSchema } from "./schema.js";
 export { DEFAULT_POLICY_EXAMPLE } from "./default-policy.js";
+export { verifyPolicy, parseVerifyCases } from "./verify.js";
+export type { VerifyCase, VerifyReport, CaseResult, CaseVerdict } from "./verify.js";

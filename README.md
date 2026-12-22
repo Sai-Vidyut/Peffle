@@ -53,9 +53,25 @@ Details: [docs/mcp-integration.md](./docs/mcp-integration.md).
 | `pending` | List approval events awaiting a decision. |
 | `approve` / `deny` / `revoke` | Resolve or revoke approvals. |
 | `kill` / `revive` | Kill switch control. |
+| `verify <cases.json>` | CI check that each listed call is refused by the rule it names (see below). |
 | **`chat`** | Interactive operator console (see below). |
 
 Global flags: `--storage <path>`, `--policy <path>` (or `PEFFLE_STORAGE`, `PEFFLE_POLICY`).
+
+### Verify the policy in CI (`npx peffle verify cases.json`)
+
+List calls that must be refused, and the rule that must refuse each. A removed cap then fails the build instead of being hidden by default-deny.
+
+```json
+[
+  { "action": "charge_card", "amount": 1000, "refusedBy": "daily" },
+  { "action": "charge_card", "amount": 10, "allowed": true }
+]
+```
+
+Each case has exactly one of `refusedBy` (a rule ID, or `"default"`), `requiresApproval` (a rule ID) or `allowed: true` (a control that must pass). Optional: `resource`, `amount`, `agent`. Exit codes: `0` all good, `1` a case failed or a budget/deny rule is named by no case, `2` bad input. Verdicts: `KILLED` (stopped by the expected rule), `SURVIVED` (allowed, or stopped by a different rule), `INERT` (a control call was refused).
+
+Limits: each case runs against empty storage and never touches your ledger, so it proves single-call limits only, not a cap that trips on accumulated spend. It does not detect a missing `guard()` call.
 
 ### Interactive chat (`npx peffle chat`)
 
