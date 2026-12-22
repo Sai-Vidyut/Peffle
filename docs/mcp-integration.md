@@ -17,6 +17,14 @@ Clients should retry the **same tool call** with:
 
 Alternatively, trusted callers in the same process may pass `{ "eventId", "token" }` from the initial `ApprovalRequiredError` (never log or serialize the token).
 
+## Approvals are bound to the tool arguments
+
+`guardTool()` passes the tool's arguments (without `peffleApproval`) as the request's `approvalBinding`, which is hashed into the approval fingerprint. An approval granted for `send_email` to one address cannot be redeemed with another address; that retry fails with `APPROVAL_FINGERPRINT_MISMATCH` and the handle is discarded. Key order does not matter. To bind to something else, return `approvalBinding` from `mapToAction`. The arguments are not stored in the ledger.
+
+## Amounts
+
+The default mapping reads the cost from an `amount` or `cost` argument. If a budget applies to the tool and neither is present, the call is denied (`AMOUNT_REQUIRED`) rather than run uncounted. For other field names, return `amount` from `mapToAction`.
+
 ## Redemption handle semantics (MVP)
 
 Redemption handles are **process-local**:

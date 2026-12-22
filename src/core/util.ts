@@ -51,14 +51,36 @@ export function canonicalFingerprintPayload(request: ActionRequest): Record<stri
 
 export function requestFingerprint(request: ActionRequest): string {
   const p = canonicalFingerprintPayload(request);
-  const canonical = JSON.stringify({
+  const payload: Record<string, unknown> = {
     agentId: p.agentId,
     principal: p.principal,
     action: p.action,
     resource: p.resource,
     amount: p.amount,
-  });
-  return sha256Hex(canonical);
+  };
+  // Only added when set, so fingerprints of requests without a binding are unchanged
+  // and approvals already pending in an existing ledger still redeem.
+  if (request.approvalBinding !== undefined) {
+    payload.binding = sha256Hex(stableStringify(request.approvalBinding));
+  }
+  return sha256Hex(JSON.stringify(payload));
+}
+
+/** Deterministic JSON: object keys sorted at every level. */
+export function stableStringify(value: unknown): string {
+  return JSON.stringify(sortKeysDeep(value)) ?? "null";
+}
+
+function sortKeysDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = sortKeysDeep((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
 }
 
 /** Simple glob: * matches any substring */

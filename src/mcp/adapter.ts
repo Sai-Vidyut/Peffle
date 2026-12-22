@@ -62,6 +62,13 @@ function defaultMapToAction(toolName: string, args: unknown): Partial<ActionRequ
   return { action: toolName };
 }
 
+/** Tool arguments without the approval handle itself, used as the approval binding. */
+function argsForBinding(args: unknown): unknown {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return args ?? null;
+  const { peffleApproval: _ignored, ...rest } = args as Record<string, unknown>;
+  return rest;
+}
+
 function extractApprovalFromArgs<Args>(
   args: Args
 ): { approval?: GuardApproval; handle?: string } {
@@ -148,6 +155,8 @@ export function guardTool<Args, Result>(
       resource: mapped.resource,
       amount: mapped.amount,
       metadata: mapped.metadata,
+      approvalBinding:
+        mapped.approvalBinding !== undefined ? mapped.approvalBinding : argsForBinding(args),
     };
 
     try {

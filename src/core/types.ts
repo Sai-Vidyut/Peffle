@@ -10,6 +10,12 @@ export interface ActionRequest {
   resource?: string;
   amount?: number;
   metadata?: Record<string, unknown>;
+  /**
+   * Extra data an approval is bound to, such as a tool's arguments. It is hashed into the
+   * approval fingerprint, so an approval granted for one value cannot be redeemed with
+   * another. It is never written to the ledger.
+   */
+  approvalBinding?: unknown;
 }
 
 export type PolicyDecision =
@@ -71,6 +77,11 @@ export interface PolicyConfig {
   version: 1;
   defaults: {
     onNoMatchingRule: "allow" | "deny";
+    /**
+     * What to do when a budget rule applies to a request that has no `amount`.
+     * `"deny"` (the default) blocks it; `"treat_as_zero"` lets it through uncounted.
+     */
+    onMissingAmount?: "deny" | "treat_as_zero";
   };
   budgets: BudgetRule[];
   actions: ActionRule[];
