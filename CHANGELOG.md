@@ -2,10 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 0.2.0 — 2026-12-22
 
 ### Fixed
 
+- Event IDs no longer contain the text `undefined` (`newEventId()` read past its random buffer).
 - `peffle/mcp` now shares one copy of core with `peffle` (tsup code splitting). Before, each entry bundled its own error classes, so `guardTool()` used with `createPeffle` from `peffle` rethrew approval and budget errors instead of returning MCP error results, and approval redemption could not read the token.
 - MCP approvals are bound to the tool arguments, so an approval for one call cannot be redeemed with different arguments.
 
