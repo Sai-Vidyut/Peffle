@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- Refused approval redemptions are recorded in the ledger as `denied` events with a `ruleId` of `approval:<error code>` and `metadata.approvalEventId`.
+
 ## 0.2.0 — 2026-12-22
 
 ### Fixed
