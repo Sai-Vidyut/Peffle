@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- `peffle/mcp` now shares one copy of core with `peffle` (tsup code splitting). Before, each entry bundled its own error classes, so `guardTool()` used with `createPeffle` from `peffle` rethrew approval and budget errors instead of returning MCP error results, and approval redemption could not read the token.
+- MCP approvals are bound to the tool arguments, so an approval for one call cannot be redeemed with different arguments.
+
+### Changed (breaking)
+
+- A request with no `amount` is denied with `AmountRequiredError` when a budget rule applies to it, instead of counting as 0. Set `defaults.onMissingAmount` to `"treat_as_zero"` to keep the old behaviour.
+
+### Added
+
+- `ActionRequest.approvalBinding`, `defaults.onMissingAmount`, `AmountRequiredError`.
+- Tests that load the built ESM and CJS bundles; `npm test` now builds first.
+
 ## 0.1.1 — 2026-09-19
 
 ### Changed

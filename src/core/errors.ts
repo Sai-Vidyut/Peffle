@@ -80,6 +80,17 @@ export class InvalidAmountError extends PeffleError {
   }
 }
 
+export class AmountRequiredError extends PeffleError {
+  readonly code = "AMOUNT_REQUIRED";
+  constructor(readonly budgetRuleId: string) {
+    super(
+      `Budget rule ${budgetRuleId} applies to this action, so the request needs an amount ` +
+        `(or set defaults.onMissingAmount to "treat_as_zero")`
+    );
+    this.name = "AmountRequiredError";
+  }
+}
+
 export class PrincipalRequiredError extends PeffleError {
   readonly code = "PRINCIPAL_REQUIRED";
   constructor(readonly budgetRuleId: string) {

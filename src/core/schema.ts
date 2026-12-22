@@ -39,6 +39,7 @@ export const policyConfigSchema = z.object({
   version: z.literal(1),
   defaults: z.object({
     onNoMatchingRule: z.enum(["allow", "deny"]),
+    onMissingAmount: z.enum(["deny", "treat_as_zero"]).optional(),
   }),
   budgets: z.array(budgetRuleSchema),
   actions: z.array(actionRuleSchema),

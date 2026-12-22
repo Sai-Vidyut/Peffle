@@ -23,6 +23,7 @@ export {
   ApprovalRequiredError,
   getApprovalRedemption,
   InvalidAmountError,
+  AmountRequiredError,
   PrincipalRequiredError,
   ApprovalTimeoutError,
   ApprovalDeniedError,

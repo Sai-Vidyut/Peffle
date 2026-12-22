@@ -47,6 +47,13 @@ export function evaluateBudgets(
         };
       }
     }
+    if (request.amount === undefined && policy.defaults.onMissingAmount !== "treat_as_zero") {
+      return {
+        outcome: "deny",
+        reason: "amount_required",
+        rule: rule.id,
+      };
+    }
     const spent = storage.sumBudgetSpend(
       rule.scope,
       rule.window,

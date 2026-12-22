@@ -3,6 +3,7 @@ import type { PeffleStorage } from "./storage.js";
 import { checkPolicy, evaluateBudgets, isAgentEffectivelyKilled } from "./policy.js";
 import {
   AgentKilledError,
+  AmountRequiredError,
   ApprovalAlreadyConsumedError,
   ApprovalDeniedError,
   ApprovalExpiredError,
@@ -42,6 +43,9 @@ function throwForDeny(decision: Extract<PolicyDecision, { outcome: "deny" }>, ev
   }
   if (decision.reason === "principal_required") {
     throw new PrincipalRequiredError(decision.rule);
+  }
+  if (decision.reason === "amount_required") {
+    throw new AmountRequiredError(decision.rule);
   }
   throw new PolicyDeniedError(decision.reason, eventId, decision.rule);
 }
