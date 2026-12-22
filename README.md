@@ -174,7 +174,7 @@ await peffle.guard(
 peffle.kill("my-agent"); // block subsequent guarded calls for that agent
 ```
 
-When policy requires approval, `guard()` throws **`ApprovalRequiredError`** with a one-time `{ eventId, token }`. Approve via CLI or `peffle.approve(eventId)`, then retry `guard()` with `{ approval: { eventId, token } }`. The token is not stored in the ledger.
+When policy requires approval, `guard()` throws **`ApprovalRequiredError`** with a one-time `{ eventId, token }`. Approve via CLI or `peffle.approve(eventId)`, then retry with the same request and pass the approval as the third argument: `guard(request, handler, { approval: { eventId, token } })` (`getApprovalRedemption(err)` returns that object). The token is not stored in the ledger.
 
 ## MCP example
 

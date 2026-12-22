@@ -9,7 +9,7 @@ export function nowIso(): string {
 
 export function newEventId(): string {
   const time = Date.now();
-  const rand = randomBytes(10);
+  const rand = randomBytes(16);
   let id = "";
   let t = time;
   for (let i = 0; i < 10; i++) {
