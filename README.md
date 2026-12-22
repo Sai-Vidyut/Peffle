@@ -192,6 +192,19 @@ peffle.kill("my-agent"); // block subsequent guarded calls for that agent
 
 When policy requires approval, `guard()` throws **`ApprovalRequiredError`** with a one-time `{ eventId, token }`. Approve via CLI or `peffle.approve(eventId)`, then retry with the same request and pass the approval as the third argument: `guard(request, handler, { approval: { eventId, token } })` (`getApprovalRedemption(err)` returns that object). The token is not stored in the ledger.
 
+### Trust boundaries
+
+- **The amount comes from you.** With `guardTool()`'s default mapping, the cost is read from the tool's `amount` or `cost` argument, which the agent supplies. An agent that passes `amount: 0` is counted as spending nothing. For any tool with a real cost, return the amount from `mapToAction` using a value your code computes, not one the model chose.
+- **`agentId`, `principal` and `delegationChain` are asserted by your app.** Peffle does not verify them.
+- **Anything that skips `guard()` is unguarded.** `peffle verify` tests the policy, not your call sites.
+- **Approval and kill methods live on the same `peffle` object.** Code in that process, or anyone who can write the SQLite file, can approve its own request.
+
+### Dry runs and allow lists
+
+`checkPolicy(request)` answers "would this be allowed?" without writing a ledger event or counting toward spend. It is advisory: run side effects only through `guard()`.
+
+To allow only named actions, set `defaults.onNoMatchingRule` to `"deny"` and list the permitted actions with `effect: "allow"`. Anything else is refused by rule `"default"`.
+
 ## MCP example
 
 ```ts
