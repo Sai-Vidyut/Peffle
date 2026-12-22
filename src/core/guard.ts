@@ -13,6 +13,7 @@ import {
   ApprovalRequiredError,
   ApprovalTokenInvalidError,
   BudgetExceededError,
+  PeffleError,
   PolicyDeniedError,
   PrincipalRequiredError,
 } from "./errors.js";
@@ -142,12 +143,12 @@ type RedeemTxResult =
   | { ok: true }
   | { ok: false; code: "not_found" | "not_yet" | "denied" | "consumed" | "expired" | "fingerprint" | "token" | "killed" | "budget"; budget?: { limit: number; spent: number; rule: string }; expiresAt?: string; agentId?: string };
 
-async function redeemApproval<T>(
+/** Consumes the grant and marks the event in progress, or throws the reason it was refused. */
+function claimApproval(
   ctx: GuardContext,
   request: ActionRequest,
-  fn: () => Promise<T> | T,
   approval: { eventId: string; token: string }
-): Promise<T> {
+): void {
   const { eventId, token } = approval;
   const tokenHash = sha256Hex(token);
   const fingerprint = requestFingerprint(request);
@@ -246,6 +247,45 @@ async function redeemApproval<T>(
           txResult.budget!.rule
         );
     }
+  }
+}
+
+/**
+ * Appends a `denied` ledger event for a refused redemption. The original approval event is
+ * left untouched, and the token is never written.
+ */
+function recordRefusedRedemption(
+  ctx: GuardContext,
+  request: ActionRequest,
+  approvalEventId: string,
+  code: string
+): void {
+  try {
+    ctx.storage.insertEvent(
+      newEventId(),
+      { ...request, metadata: { ...request.metadata, approvalEventId } },
+      "denied",
+      `approval:${code.toLowerCase()}`
+    );
+  } catch {
+    // A ledger write failure must not replace the refusal the caller needs to see.
+  }
+}
+
+async function redeemApproval<T>(
+  ctx: GuardContext,
+  request: ActionRequest,
+  fn: () => Promise<T> | T,
+  approval: { eventId: string; token: string }
+): Promise<T> {
+  const { eventId } = approval;
+  try {
+    claimApproval(ctx, request, approval);
+  } catch (err) {
+    if (err instanceof PeffleError) {
+      recordRefusedRedemption(ctx, request, eventId, err.code);
+    }
+    throw err;
   }
 
   try {
