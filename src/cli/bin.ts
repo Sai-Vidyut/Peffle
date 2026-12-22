@@ -1,9 +1,16 @@
 #!/usr/bin/env node
 import { loadPeffleEnvFiles } from "./load-env.js";
 import { Command } from "commander";
-import { writeFileSync, existsSync } from "node:fs";
+import { writeFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createPeffle, DEFAULT_POLICY_EXAMPLE } from "../core/index.js";
+import {
+  createPeffle,
+  DEFAULT_POLICY_EXAMPLE,
+  loadPolicyFromJson,
+  parseVerifyCases,
+  verifyPolicy,
+  PeffleError,
+} from "../core/index.js";
 import { readPackageVersion } from "../chat/session.js";
 
 loadPeffleEnvFiles();
@@ -170,6 +177,36 @@ program
       console.log(`Revived agent ${agentId}`);
     } finally {
       ra.close();
+    }
+  });
+
+program
+  .command("verify <casesFile>")
+  .description("Check that listed calls are refused by the rule each case names (for CI)")
+  .action((casesFile, _opts, cmd) => {
+    const globals = cmd.optsWithGlobals();
+    const policyPath = resolve(globals.policy ?? process.env.PEFFLE_POLICY ?? "./peffle.policy.json");
+    try {
+      const policy = loadPolicyFromJson(readFileSync(policyPath, "utf8"));
+      let raw: unknown;
+      try {
+        raw = JSON.parse(readFileSync(resolve(casesFile), "utf8"));
+      } catch (e) {
+        if (e instanceof SyntaxError) throw new Error(`${casesFile} is not valid JSON`);
+        throw e;
+      }
+      const report = verifyPolicy(policy, parseVerifyCases(raw));
+      for (const r of report.results) {
+        console.log(`${r.verdict.padEnd(9)} #${r.index + 1} ${r.case.action}  ${r.observed}`);
+      }
+      for (const id of report.unproven) {
+        console.log(`UNPROVEN  rule "${id}" is not named by any case`);
+      }
+      console.log(report.ok ? "verify: ok" : "verify: FAILED");
+      process.exitCode = report.ok ? 0 : 1;
+    } catch (e) {
+      console.error(`verify: error: ${e instanceof PeffleError || e instanceof Error ? e.message : String(e)}`);
+      process.exitCode = 2;
     }
   });
 

@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Refused approval redemptions are recorded in the ledger as `denied` events with a `ruleId` of `approval:<error code>` and `metadata.approvalEventId`.
+- `peffle verify <cases.json>` fails when a call that must be refused is allowed or refused by a different rule, and when a budget or deny rule is named by no case. Also exported as `verifyPolicy` and `parseVerifyCases`.
 
 ## 0.2.0 — 2026-12-22
 
