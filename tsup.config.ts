@@ -9,7 +9,10 @@ export default defineConfig([
     },
     format: ["esm", "cjs"],
     dts: true,
-    splitting: false,
+    // Share one copy of core (error classes, approval token store) between
+    // the `peffle` and `peffle/mcp` entries so instanceof and
+    // getApprovalRedemption work across them.
+    splitting: true,
     sourcemap: true,
     clean: true,
     target: "node18",

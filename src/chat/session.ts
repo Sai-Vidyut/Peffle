@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,17 +78,24 @@ export { renderBanner } from "./banner.js";
 export { peffleSay } from "./present.js";
 
 export function readPackageVersion(): string {
+  // Walk up from this file: with code splitting it can sit in dist/ or dist/cli/,
+  // so a fixed "../../package.json" would miss the package root.
   try {
-    const require = createRequire(import.meta.url);
-    const pkg = require("../../package.json") as { version?: string };
-    if (typeof pkg.version === "string" && pkg.version.length > 0) return pkg.version;
-  } catch {
-    // fall through
-  }
-  try {
-    const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json");
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version?: string };
-    if (typeof pkg.version === "string" && pkg.version.length > 0) return pkg.version;
+    let dir = dirname(fileURLToPath(import.meta.url));
+    for (let i = 0; i < 4; i++) {
+      try {
+        const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+          name?: string;
+          version?: string;
+        };
+        if (pkg.name === "peffle" && typeof pkg.version === "string" && pkg.version.length > 0) {
+          return pkg.version;
+        }
+      } catch {
+        // no package.json here; keep walking up
+      }
+      dir = dirname(dir);
+    }
   } catch {
     // fall through
   }

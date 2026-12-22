@@ -48,6 +48,7 @@
     "build": "tsup",
     "verify:dist": "node scripts/verify-dist.mjs",
     "prepublishOnly": "npm run build && npm run verify:dist",
+    "pretest": "npm run build",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
