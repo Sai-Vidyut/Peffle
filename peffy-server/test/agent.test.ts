@@ -106,6 +106,28 @@ describe("refunds", () => {
   });
 });
 
+describe("not wanting a refund", () => {
+  const model: Model = async (message) =>
+    message.startsWith("don't") ? JSON.stringify({ action: "decline_refund", orderId: message.match(/\d{4}/)?.[0] }) : scriptedModel(message);
+
+  it("withdraws one that is waiting, so it can't be approved later", async () => {
+    start(model);
+    await say("refund 1002");
+    const { id } = agent.manager.held()[0]!;
+    expect(await say("don't")).toMatchObject({ text: expect.stringContaining("withdrawn") });
+    expect(agent.manager.held()).toEqual([]);
+    expect(await agent.manager.resolve(id, true)).toBeNull();
+    expect(paid()).toEqual([]);
+  });
+
+  it("tells the truth about paid orders, and gives nothing away about other people's", async () => {
+    start(model);
+    await sayYes("refund 1001");
+    expect(await say("don't refund 1001")).toMatchObject({ text: expect.stringContaining("already been refunded") });
+    expect(await say("don't refund 1006")).toEqual(await say("don't refund 9999"));
+  });
+});
+
 describe("memory", () => {
   const model: Model = async (message) =>
     message === "refund it" ? '{"action":"refund"}' : message === "where is it" ? '{"action":"lookup_order"}' : scriptedModel(message);

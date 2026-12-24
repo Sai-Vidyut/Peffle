@@ -1,16 +1,18 @@
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import {
   AgentKilledError,
   ApprovalRequiredError,
   BudgetExceededError,
   createPeffle,
   getApprovalRedemption,
+  loadPolicyFromJson,
   PolicyDeniedError,
   type ActionRequest,
   type GuardApproval,
 } from "peffle";
-import { parseAction } from "./action.ts";
+import { isTopic, parseAction } from "./action.ts";
 import type { Model } from "./model.ts";
+import { replyTo } from "./replies.ts";
 import { AlreadyRefundedError, createShop, type Order } from "./shop.ts";
 import { bareOrderId, yesOrNo } from "./understand.ts";
 
@@ -37,7 +39,8 @@ interface Talk {
 
 const AGENT_ID = "peffy";
 const LARGE_ABOVE = 500;
-const POLICY_PATH = fileURLToPath(new URL("../policy.json", import.meta.url));
+const POLICY = loadPolicyFromJson(readFileSync(new URL("../policy.json", import.meta.url), "utf8"));
+const RULES = { approvalAbove: LARGE_ABOVE, dailyLimit: POLICY.budgets[0]!.limit };
 
 const agent = { agentId: AGENT_ID };
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -71,7 +74,7 @@ function refusal(error: unknown): Reply {
 }
 
 export function createRefundAgent(model: Model) {
-  const peffle = createPeffle({ storagePath: ":memory:", policyPath: POLICY_PATH });
+  const peffle = createPeffle({ storagePath: ":memory:", policy: POLICY });
   const shop = createShop();
   const held = new Map<string, Held>();
   const talks = new Map<string, Talk>();
@@ -103,6 +106,17 @@ export function createRefundAgent(model: Model) {
     }
   }
 
+  /** The customer doesn't want a refund after all. This can only ever stop money, never move it. */
+  function declineRefund(order: Order | undefined): Reply {
+    if (!order) return { status: "info", text: "Okay, I won’t refund anything." };
+    if (shop.isRefunded(order.id)) return { status: "info", text: `Order #${order.id} has already been refunded.` };
+    const waiting = [...held].find(([, h]) => h.order.id === order.id);
+    if (!waiting) return { status: "info", text: `Okay, I won’t refund order #${order.id}.` };
+    held.delete(waiting[0]);
+    peffle.deny(waiting[0], { note: "withdrawn by the customer" });
+    return { status: "info", text: `Okay, I’ve withdrawn the refund request for order #${order.id}.` };
+  }
+
   return {
     /** The customer's side. Nothing reachable from here can approve anything. */
     async chat(customerId: string, message: string): Promise<Reply> {
@@ -127,7 +141,10 @@ export function createRefundAgent(model: Model) {
           return await peffle.guard({ agent, action: "list_orders" }, (): Reply => ({ status: "info", text: orders.map(describe).join("\n") || "You have no orders." }));
         }
 
+        if (isTopic(action)) return { status: "info", text: replyTo(action.action, message, RULES) };
+
         const orderId = action.orderId ?? talk.lastOrderId;
+        if (action.action === "decline_refund") return declineRefund(orders.find((o) => o.id === orderId));
         if (!orderId) {
           talk.askedWhich = action.action === "refund";
           return { status: "info", text: "Which order? Give me the number, like 1001." };

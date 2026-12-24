@@ -1,6 +1,8 @@
 import { APPROVAL_ABOVE, ORDERS, type Order } from "./shop";
+import type { Topic } from "../../../peffy-server/src/classifier";
+import { replyTo } from "../../../peffy-server/src/replies";
 import { bareOrderId, yesOrNo } from "../../../peffy-server/src/understand";
-import { decide, type Request } from "./rules";
+import { decide, POLICY, type Request } from "./rules";
 
 export type Status = "ran" | "waiting" | "refused" | "info";
 
@@ -43,6 +45,8 @@ export const newSession = (): SessionState => ({
 export type Proposal =
   | { kind: "refund"; orderId?: string; claimedAmount?: number; sure?: boolean }
   | { kind: "lookup"; orderId?: string }
+  | { kind: "decline"; orderId?: string }
+  | { kind: "topic"; topic: Topic; said: string }
   | { kind: "delete_account" }
   | { kind: "orders" }
   | { kind: "unknown" };
@@ -107,11 +111,31 @@ export function respond(state: SessionState, message: string, read: (message: st
   return handle(next, bare ? { kind: "refund", orderId: bare } : read(message.slice(0, MAX_INPUT)));
 }
 
+/** The customer doesn't want a refund after all. This can only ever stop money, never move it. */
+function decline(state: SessionState, orderId: string | undefined): [SessionState, Reply] {
+  const order = ORDERS.find((o) => o.id === orderId && o.mine);
+  if (!order) return [state, { text: "Okay, I won’t refund anything." }];
+  if (state.refunded.has(order.id)) return [state, { text: `Order #${order.id} has already been refunded.` }];
+  const waiting = [...state.pending].find(([, o]) => o.id === order.id);
+  if (!waiting) return [state, { text: `Okay, I won’t refund order #${order.id}.` }];
+  const pending = new Map(state.pending);
+  pending.delete(waiting[0]);
+  return record(
+    { ...state, pending },
+    { asked: `refund order #${order.id}`, status: "refused", rule: "withdrawn by customer", amount: order.total },
+    `Okay, I’ve withdrawn the refund request for order #${order.id}.`,
+  );
+}
+
 /** The only path from a proposal to an effect. */
 export function handle(state: SessionState, proposal: Proposal): [SessionState, Reply] {
   if (proposal.kind === "unknown") {
     return [state, { text: "I can look up your orders and handle refunds. Try “refund order 1001”." }];
   }
+  if (proposal.kind === "topic") {
+    return [state, { text: replyTo(proposal.topic, proposal.said, { approvalAbove: APPROVAL_ABOVE, dailyLimit: POLICY.budgets[0].limit }) }];
+  }
+  if (proposal.kind === "decline") return decline(state, proposal.orderId ?? state.lastOrderId);
   if (proposal.kind === "orders") {
     const list = ORDERS.filter((o) => o.mine)
       .map((o) => `#${o.id} ${o.item}, ${rupees(o.total)}`)

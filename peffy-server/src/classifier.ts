@@ -1,5 +1,8 @@
 /** A small text classifier: hashed words and letter groups, averaged, then one hidden layer. */
-export const LABELS = ["refund", "lookup_order", "list_orders", "unclear"] as const;
+/** Messages that get a fixed answer and never touch an order. */
+export const TOPICS = ["extra_money", "human", "policy", "small_talk"] as const;
+export type Topic = (typeof TOPICS)[number];
+export const LABELS = ["refund", "lookup_order", "list_orders", "unclear", "decline_refund", ...TOPICS] as const;
 export type Label = (typeof LABELS)[number];
 
 export const BUCKETS = 32768;

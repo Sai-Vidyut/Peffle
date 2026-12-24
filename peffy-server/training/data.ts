@@ -32,8 +32,13 @@ function parseCsv(file: string): Record<string, string>[] {
 }
 
 const LOOKUP = new Set(["track_order", "track_refund", "delivery_period", "order_status", "Refund_not_showing_up"]);
+const REPLIES: Record<string, Label> = {
+  check_refund_policy: "policy",
+  contact_human_agent: "human", contact_customer_service: "human", CHAT_WITH_AGENT: "human", CHAT_WITH_AN_AGENT: "human", CALL_CENTER: "human", CONTACT_NUMBER: "human",
+  greeting: "small_talk", goodbye: "small_talk", thank_you: "small_talk", GREETINGS_DAY: "small_talk", THANKS: "small_talk",
+};
 const label = (intent: string): Label =>
-  intent === "get_refund" || intent === "request_refund" ? "refund" : LOOKUP.has(intent) ? "lookup_order" : "unclear";
+  intent === "get_refund" || intent === "request_refund" ? "refund" : LOOKUP.has(intent) ? "lookup_order" : (REPLIES[intent] ?? "unclear");
 
 /** Real messages sent to live shopping and gaming chatbots. */
 function hint3(dir: string, split: "train" | "test"): Example[] {
@@ -50,11 +55,12 @@ function hint3(dir: string, split: "train" | "test"): Example[] {
         if (own) return own === "skip" ? [] : example(own);
       } else if (/REFUND|RETURN/.test(intent)) {
         if (/status|received my re|not received|where|when|how much time/i.test(text)) return /refund|return/i.test(text) ? example("lookup_order") : [];
-        if (/replac|exchange|policy|query|information|about/i.test(text)) return example("unclear");
+        if (/policy/i.test(text)) return example("policy");
+        if (/replac|exchange|query|information|about/i.test(text)) return example("unclear");
         return /refund|return|money back/i.test(text) ? example("refund") : [];
       }
       if (intent === "ORDER_QUERY") return [];
-      return example(lookup.test(intent) ? "lookup_order" : "unclear");
+      return example(lookup.test(intent) ? "lookup_order" : label(intent));
     }));
 }
 

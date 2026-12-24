@@ -19,6 +19,13 @@ export function proposeWith(weights: Weights, message: string): Proposal {
       return { kind: "lookup", orderId: understood.orderId };
     case "list_orders":
       return { kind: "orders" };
+    case "decline_refund":
+      return { kind: "decline", orderId: understood.orderId };
+    case "extra_money":
+    case "human":
+    case "policy":
+    case "small_talk":
+      return { kind: "topic", topic: understood.action, said: message };
     default:
       return { kind: wantsAccountDeleted(message) ? "delete_account" : "unknown" };
   }

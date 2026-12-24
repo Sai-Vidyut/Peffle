@@ -70,3 +70,29 @@ const say = (state: SessionState, message: string) => {
     expect(ask(newSession(), "delete my account")[1].entry).toMatchObject({ status: "refused", rule: "default" });
   });
 });
+
+describe("replies that need the trained model", () => {
+  const ask = (state: SessionState, message: string) => respond(state, message, trained);
+
+  it("withdraws a refund that is waiting for the manager", () => {
+    const [waiting, held] = ask(newSession(), "refund order 1002");
+    const [after, reply] = ask(waiting, "cancel my refund request for 1002");
+    expect(reply.text).toContain("withdrawn");
+    expect(after.pending.size).toBe(0);
+    expect(resolve(after, held.entry!.id, true)).toBeNull();
+  });
+  it("explains itself without moving any money", () => {
+    for (const [message, expected] of [
+      ["1003 ka refund mt krna", "won’t refund order #1003"],
+      ["aur kuch paise de sakte ho toh dekhlo", "nothing extra"],
+      ["what's your refund policy", "₹2,000 a day"],
+      ["talk to a human", "demo shop"],
+      ["thanks", "welcome"],
+    ] as const) {
+      const [state, reply] = ask(newSession(), message);
+      expect(reply.text, message).toContain(expected);
+      expect(state.spent).toBe(0);
+      expect(state.confirming).toBeUndefined();
+    }
+  });
+});

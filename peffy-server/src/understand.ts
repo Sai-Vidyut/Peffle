@@ -1,13 +1,16 @@
-import { classify, orderIds, type Label, type Weights } from "./classifier.ts";
+import { classify, orderIds, type Label, type Topic, type Weights } from "./classifier.ts";
 
 // Shared with the website, so nothing here may depend on Node.
 
 export type Understood =
-  | { action: "refund" | "lookup_order"; orderId?: string }
-  | { action: "list_orders" | "unclear" };
+  | { action: "refund" | "lookup_order" | "decline_refund"; orderId?: string }
+  | { action: "list_orders" | "unclear" | Topic };
 
-/** Below these, Peffy asks instead of acting. Reading an order is harmless, so only refunds need to be nearly certain. */
-const MIN_CONFIDENCE: Record<Label, number> = { refund: 0.8, lookup_order: 0.5, list_orders: 0.5, unclear: 0 };
+/** Below these, Peffy asks the customer to rephrase. A wrong guess can't pay on its own: Peffy confirms first, or a manager decides. */
+const MIN_CONFIDENCE: Record<Label, number> = {
+  refund: 0.6, lookup_order: 0.5, list_orders: 0.5, unclear: 0,
+  decline_refund: 0.6, extra_money: 0.6, human: 0.6, policy: 0.6, small_talk: 0.6,
+};
 
 /** The order number when a message is nothing but one, such as "1001" or "order #1001". */
 export function bareOrderId(message: string): string | undefined {
@@ -20,7 +23,7 @@ export function understand(weights: Weights, message: string): Understood {
   if (bare) return { action: "lookup_order", orderId: bare };
   const { label, confidence } = classify(weights, message);
   if (label === "unclear" || confidence < MIN_CONFIDENCE[label]) return { action: "unclear" };
-  if (label === "list_orders") return { action: label };
+  if (label !== "refund" && label !== "lookup_order" && label !== "decline_refund") return { action: label };
   const ids = orderIds(message);
   // Several numbers: don't guess which order was meant.
   if (ids.length > 1) return { action: "unclear" };

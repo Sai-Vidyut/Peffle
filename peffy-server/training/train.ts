@@ -18,7 +18,7 @@ const MIN_TO_HIDE = Number(process.env.MIN_TO_HIDE ?? 25);
 const READS = Number(process.env.READS ?? 4);
 /** Set VALIDATE=1 to keep the validation chats out and score on them. Use it to pick settings, not the test sets. */
 const validating = process.env.VALIDATE === "1";
-const PER_EPOCH: Record<Label, number> = { refund: 14000, lookup_order: 14000, list_orders: 5000, unclear: 40000 };
+const PER_EPOCH: Record<Label, number> = { refund: 14000, lookup_order: 14000, list_orders: 5000, unclear: 34000, decline_refund: 8000, extra_money: 3000, human: 4000, policy: 5000, small_talk: 3000 };
 
 // Fixed seed, so the same data gives the same model.
 let seed = 42;
@@ -75,9 +75,12 @@ const gibberish = () => Array.from({ length: 1 + Math.floor(random() * 2) }, () 
   Array.from({ length: 2 + Math.floor(random() * 7) }, () => pick([..."abcdefghijklmnoprstuvwy?."])).join("")).join(" ");
 /** A practice message, with its finer category if it has one. */
 const draw = (label: Label): { text: string; side: number } => {
-  if (label === "unclear" && random() < 0.03) return { text: `${gibberish()} order ${id()}`, side: -1 };
+  if (label === "unclear" && random() < 0.05) {
+    const mash = random() < 0.3 ? pick([..."abcdefghijklmnoprstuvwyz"]).repeat(1 + Math.floor(random() * 40)) : gibberish();
+    return { text: random() < 0.6 ? `${mash} order ${id()}` : mash, side: -1 };
+  }
   const pool = pools[label];
-  // No public set has a "list my orders" category, so those are all hand-written.
+  // Some kinds of message, such as "list my orders", are in no public set and are all hand-written.
   if (pool.size === 0 || random() < 0.3) {
     const i = Math.floor(random() * PATTERNS[label].length);
     return { text: vary(expand(PATTERNS[label][i]!, random)), side: side(`${label}:${i}`) };
@@ -109,7 +112,7 @@ function learn(text: string, target: number, sideTarget: number): number {
   const { average, hidden, probabilities } = forward(w, active);
   const back = new Float32Array(HIDDEN);
   LABELS.forEach((_, l) => {
-    const error = probabilities[l]! - (l === target ? 0.97 : 0.01);
+    const error = probabilities[l]! - (l === target ? 0.97 : 0.03 / (LABELS.length - 1));
     for (let h = 0; h < HIDDEN; h++) if (hidden[h]! > 0) back[h]! += error * w.output[l * HIDDEN + h]!;
     for (let h = 0; h < HIDDEN; h++) if (hidden[h]! > 0) step("output", l * HIDDEN + h, error * hidden[h]!);
     step("outputBias", l, error);

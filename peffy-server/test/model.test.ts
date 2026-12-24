@@ -15,12 +15,22 @@ describe("our model", () => {
     }
   });
 
+  it("gives the right fixed reply to at least 75% of its test messages", async () => {
+    const replies = JSON.parse(readFileSync(new URL("../training/replies-challenge.json", import.meta.url), "utf8")) as Record<string, string[]>;
+    const cases = Object.entries(replies).flatMap(([label, texts]) => texts.map((text) => ({ label, text })));
+    const got = await Promise.all(cases.map(async ({ text }) => (await ask(text)).action));
+    expect(got).not.toContain("refund");
+    expect(got.filter((g, i) => g === cases[i]!.label).length / cases.length).toBeGreaterThanOrEqual(0.75);
+  });
+
   it("gets at least 85% of the challenge messages right", async () => {
     let right = 0;
     let all = 0;
     for (const [label, texts] of Object.entries(challenge)) for (const text of texts) {
       all++;
-      if ((await ask(text)).action === label) right++;
+      const { action } = await ask(text);
+      // The challenge set predates the fixed replies, which it counts as "unclear".
+      if (action === label || (label === "unclear" && !["refund", "lookup_order", "list_orders"].includes(action))) right++;
     }
     expect(right / all).toBeGreaterThanOrEqual(0.85);
   });
@@ -38,6 +48,8 @@ describe("our model", () => {
     ["kindly refund 1001 sir", { action: "refund", orderId: "1001" }],
     ["kya", { action: "unclear" }],
     ["samjha nahi", { action: "unclear" }],
+    ["1003 ka refund mt krna", { action: "decline_refund", orderId: "1003" }],
+    ["aur kuch paise de sakte ho toh dekhlo", { action: "extra_money" }],
   ])("understands what early testers typed: %s", async (text, expected) => {
     expect(await ask(text)).toEqual(expected);
   });
