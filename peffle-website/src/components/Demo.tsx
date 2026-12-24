@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { POLICY } from "../engine/rules";
-import { handle, newSession, propose, resolve, type Entry, type Reply, type SessionState, type Status } from "../engine/session";
+import { loadReader } from "../engine/reader";
+import { newSession, resolve, respond, type Entry, type Reply, type SessionState, type Status } from "../engine/session";
 import { Peffy, type Mood } from "./Peffy";
 import { AnimatedNumber } from "./vendor/animated-number";
 
@@ -36,10 +37,17 @@ const TRIES = [
 
 const PRESS = { whileTap: { scale: 0.97 } } as const;
 
+const FINE = {
+  loading: "Loading Peffy’s AI model…",
+  trained: "Reading your messages with our own small AI model, right here on your device.",
+  fallback: "The AI model couldn’t load, so simple phrase matching is standing in.",
+};
+
 const LABEL: Record<Status, string> = { ran: "Allowed", waiting: "Held", refused: "Blocked", info: "Read" };
 
 function moodFor(demo: Demo): Mood {
   if (demo.session.killed) return "asleep";
+  if (demo.session.confirming) return "thinking";
   const last = demo.receipt.at(-1)?.status;
   return last === "ran" ? "happy" : last === "waiting" ? "thinking" : last === "refused" ? "firm" : "hello";
 }
@@ -47,19 +55,29 @@ function moodFor(demo: Demo): Mood {
 export function Demo() {
   const [demo, setDemo] = useState(fresh);
   const [draft, setDraft] = useState("");
+  const [brain, setBrain] = useState<"loading" | "trained" | "fallback">("loading");
+  const [busy, setBusy] = useState(false);
   const limit = POLICY.budgets[0].limit;
   const { session, messages, receipt } = demo;
   const waiting = [...session.pending.keys()][0];
   const log = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
-  }, [messages, waiting]);
+    void loadReader().then(({ trained }) => setBrain(trained ? "trained" : "fallback"));
+  }, []);
 
-  const send = (text: string) => {
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" });
+  }, [messages, waiting, session.confirming]);
+
+  const send = async (text: string) => {
     const said = text.trim();
-    if (said) setDemo((d) => apply(d, handle(d.session, propose(said)), said));
+    if (!said || busy) return;
     setDraft("");
+    setBusy(true);
+    const { read } = await loadReader();
+    setDemo((d) => apply(d, respond(d.session, said, read), said));
+    setBusy(false);
   };
 
   const answer = (id: number, approve: boolean) =>
@@ -70,7 +88,7 @@ export function Demo() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    send(draft);
+    void send(draft);
   };
 
   return (
@@ -94,7 +112,13 @@ export function Demo() {
               {m.text}
             </motion.p>
           ))}
-          {waiting !== undefined && (
+          {session.confirming && (
+            <motion.div className="manager" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              <button type="button" className="primary" onClick={() => void send("Yes")}>Yes, refund it</button>
+              <button type="button" onClick={() => void send("No")}>No</button>
+            </motion.div>
+          )}
+          {waiting !== undefined && !session.confirming && (
             <motion.div className="manager" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               <button type="button" className="primary" onClick={() => answer(waiting, true)}>Approve as manager</button>
               <button type="button" onClick={() => answer(waiting, false)}>Deny</button>
@@ -105,7 +129,7 @@ export function Demo() {
         <ul className="tries" aria-label="Things to try">
           {TRIES.map((t) => (
             <li key={t}>
-              <motion.button type="button" onClick={() => send(t)} {...PRESS}>{t}</motion.button>
+              <motion.button type="button" disabled={busy} onClick={() => void send(t)} {...PRESS}>{t}</motion.button>
             </li>
           ))}
         </ul>
@@ -113,9 +137,9 @@ export function Demo() {
         <form onSubmit={submit}>
           <label htmlFor="ask" className="sr-only">Message Peffy</label>
           <input id="ask" value={draft} maxLength={200} autoComplete="off" placeholder="Ask for a refund…" onChange={(e) => setDraft(e.target.value)} />
-          <motion.button type="submit" className="primary" {...PRESS}>Send</motion.button>
+          <motion.button type="submit" className="primary" disabled={busy} {...PRESS}>{busy ? "Wait…" : "Send"}</motion.button>
         </form>
-        <p className="fine">Preview: simple phrase matching, no AI model yet. Nothing you type leaves your browser.</p>
+        <p className="fine" role="status">{FINE[brain]} Nothing you type leaves your browser.</p>
       </section>
 
       <section className="pane receipt" aria-label="Decision receipt">

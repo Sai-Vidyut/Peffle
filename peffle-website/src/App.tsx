@@ -34,10 +34,10 @@ const STEPS = [
 ];
 
 const FAQ = [
-  ["Is Peffy a real AI agent?", "Not yet. This preview matches simple phrases, so there is no model behind it."],
+  ["Is Peffy a real AI?", "Yes, a small one. We trained our own model, about 3.2 million parameters, to work out what you’re asking for. It doesn’t write its own replies, and it gets things wrong, which is why the rules decide."],
   ["Is this the real Peffle library?", "No. The page runs a small browser copy of its rule logic, because Peffle needs Node."],
   ["Does Peffle stop prompt injection?", "No. It limits what an action can do, and only for calls you route through it."],
-  ["Is anything I type sent anywhere?", "No. It stays in your browser."],
+  ["Is anything I type sent anywhere?", "No. The model runs on your device."],
   ["What does it cost?", "The library is open source under Apache-2.0."],
 ];
 
@@ -175,7 +175,7 @@ export function App() {
       </main>
 
       <footer>
-        <p>Demo shop, made-up orders, pretend money. Peffle is open source under Apache-2.0.</p>
+        <p>Demo shop, made-up orders, pretend money. Peffle is open source under Apache-2.0. <a href={`${REPO}/blob/main/peffy-server/README.md#the-model`}>How Peffy was trained, and data credits</a>.</p>
       </footer>
 
       <AnimatePresence>

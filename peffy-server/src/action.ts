@@ -7,8 +7,8 @@ const orderId = z.string().regex(/^\d{4}$/);
  * so there is no way for it to send an amount or claim an approval.
  */
 const actionSchema = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("refund"), orderId }),
-  z.strictObject({ action: z.literal("lookup_order"), orderId }),
+  z.strictObject({ action: z.literal("refund"), orderId: orderId.optional() }),
+  z.strictObject({ action: z.literal("lookup_order"), orderId: orderId.optional() }),
   z.strictObject({ action: z.literal("list_orders") }),
   z.strictObject({ action: z.literal("unclear") }),
 ]);

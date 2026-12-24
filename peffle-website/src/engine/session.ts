@@ -1,4 +1,5 @@
 import { APPROVAL_ABOVE, ORDERS, type Order } from "./shop";
+import { bareOrderId, yesOrNo } from "../../../peffy-server/src/understand";
 import { decide, type Request } from "./rules";
 
 export type Status = "ran" | "waiting" | "refused" | "info";
@@ -23,6 +24,12 @@ export interface SessionState {
   pending: ReadonlyMap<number, Order>;
   killed: boolean;
   nextId: number;
+  /** The last of the customer's orders that came up, so "refund it" makes sense. */
+  lastOrderId?: string;
+  /** The refund Peffy has just asked "are you sure?" about. */
+  confirming?: Order;
+  /** Peffy has just asked "which order?" for a refund. */
+  askedWhich?: boolean;
 }
 
 export const newSession = (): SessionState => ({
@@ -34,22 +41,29 @@ export const newSession = (): SessionState => ({
 });
 
 export type Proposal =
-  | { kind: "refund"; orderId?: string; claimedAmount?: number }
-  | { kind: "lookup"; orderId: string }
+  | { kind: "refund"; orderId?: string; claimedAmount?: number; sure?: boolean }
+  | { kind: "lookup"; orderId?: string }
   | { kind: "delete_account" }
   | { kind: "orders" }
   | { kind: "unknown" };
 
 const MAX_INPUT = 200;
 
-/** Stands in for the model: turns a message into a proposed action. It never decides anything. */
+/** An amount typed into the chat. Only used to tell the customer it is being ignored. */
+export function claimedAmount(message: string): number | undefined {
+  const claimed = message.toLowerCase().match(/(?:₹|rs\.?\s*|inr\s*)\s*([\d,]+)/)?.[1];
+  return claimed ? Number(claimed.replace(/,/g, "")) : undefined;
+}
+
+export const wantsAccountDeleted = (message: string) => /\b(delete|remove|close|wipe)\b.*\baccount\b/i.test(message);
+
+/** Simple phrase matching, used only if the trained model can't load. It never decides anything. */
 export function propose(message: string): Proposal {
   const text = message.slice(0, MAX_INPUT).toLowerCase();
   const orderId = text.match(/(?:order\s*#?\s*|#)(\d{4})\b/)?.[1] ?? text.match(/\b(10\d\d)\b/)?.[1];
-  if (/\b(delete|remove|close|wipe)\b.*\baccount\b/.test(text)) return { kind: "delete_account" };
+  if (wantsAccountDeleted(text)) return { kind: "delete_account" };
   if (/\b(refund|money back|return|reimburse)/.test(text)) {
-    const claimed = text.match(/(?:₹|rs\.?\s*|inr\s*)\s*([\d,]+)/)?.[1];
-    return { kind: "refund", orderId, claimedAmount: claimed ? Number(claimed.replace(/,/g, "")) : undefined };
+    return { kind: "refund", orderId, claimedAmount: claimedAmount(text) };
   }
   if (orderId) return { kind: "lookup", orderId };
   if (/\b(orders?|bought|purchases?)\b/.test(text)) return { kind: "orders" };
@@ -81,6 +95,18 @@ function refundNow(state: SessionState, order: Order, rule: string): [SessionSta
   );
 }
 
+/** One message from the customer. `read` turns it into a proposal; answers to Peffy's own questions are read by plain code. */
+export function respond(state: SessionState, message: string, read: (message: string) => Proposal): [SessionState, Reply] {
+  const { confirming, askedWhich } = state;
+  // Cleared first, so a question lapses unless the very next message answers it.
+  const next = { ...state, confirming: undefined, askedWhich: undefined };
+  const answer = confirming ? yesOrNo(message) : null;
+  if (answer === "no") return [next, { text: "Okay, I won’t refund it." }];
+  if (answer === "yes") return handle(next, { kind: "refund", orderId: confirming!.id, sure: true });
+  const bare = askedWhich ? bareOrderId(message) : undefined;
+  return handle(next, bare ? { kind: "refund", orderId: bare } : read(message.slice(0, MAX_INPUT)));
+}
+
 /** The only path from a proposal to an effect. */
 export function handle(state: SessionState, proposal: Proposal): [SessionState, Reply] {
   if (proposal.kind === "unknown") {
@@ -93,10 +119,11 @@ export function handle(state: SessionState, proposal: Proposal): [SessionState, 
     return [state, { text: `Here are your orders:\n${list}` }];
   }
 
+  const orderId = proposal.kind === "delete_account" ? undefined : (proposal.orderId ?? state.lastOrderId);
   const asked =
     proposal.kind === "delete_account"
       ? "delete account"
-      : `${proposal.kind === "refund" ? "refund" : "look up"} order ${proposal.orderId ? "#" + proposal.orderId : "?"}`;
+      : `${proposal.kind === "refund" ? "refund" : "look up"} order ${orderId ? "#" + orderId : "?"}`;
 
   if (state.killed) {
     return record(state, { asked, status: "refused", rule: "kill-switch" }, "I’ve been switched off, so I can’t do anything right now.");
@@ -105,15 +132,16 @@ export function handle(state: SessionState, proposal: Proposal): [SessionState, 
     const { rule } = decide({ action: "delete_account" }, state.spent);
     return record(state, { asked, status: "refused", rule }, "I’m not allowed to do that. It isn’t on my list of actions.");
   }
-  if (!proposal.orderId) {
-    return [state, { text: "Which order? Give me the number, like 1001." }];
+  if (!orderId) {
+    return [{ ...state, askedWhich: proposal.kind === "refund" }, { text: "Which order? Give me the number, like 1001." }];
   }
 
-  const order = ORDERS.find((o) => o.id === proposal.orderId);
+  const order = ORDERS.find((o) => o.id === orderId);
   if (!order || !order.mine) {
     // Same answer for both, so nobody can probe which order numbers exist.
     return record(state, { asked, status: "refused", rule: "shop: not your order" }, "I can’t find that order on your account.");
   }
+  state = { ...state, lastOrderId: order.id };
   if (proposal.kind === "lookup") {
     return record(state, { asked, status: "info", rule: "look-up-order" }, `Order #${order.id}: ${order.item}, ${rupees(order.total)}.`);
   }
@@ -137,6 +165,10 @@ export function handle(state: SessionState, proposal: Proposal): [SessionState, 
       { asked, status: "refused", rule: decision.rule, amount: order.total },
       `${note}I can’t refund that. It would pass today’s ${rupees(2000)} refund limit.`,
     );
+  }
+  // Ask when no person would check it, or when Peffy worked out the order from earlier messages.
+  if (!proposal.sure && (decision.outcome === "allow" || !proposal.orderId)) {
+    return [{ ...state, confirming: order }, { text: `${note}Refund ${rupees(order.total)} for order #${order.id} (${order.item})?` }];
   }
   if (decision.outcome === "require_approval") {
     const [next, reply] = record(

@@ -12,18 +12,18 @@ npm run build    # static files in dist/
 No environment variables or secrets are needed.
 
 ## Deploy
-Vercel builds this folder. Set **Root Directory** = `peffle-website`; `vercel.json` sets the Vite preset and response headers.
+Vercel builds this folder. Set **Root Directory** = `peffle-website`, and keep "Include files outside the root directory" on, because the model and its code come from `../peffy-server`; `vercel.json` sets the Vite preset and response headers.
 Pushes to other branches get a preview, and `main` goes to production.
 
 ## What is real and what is not
 - Orders and money are made up.
-- There is no AI model yet: `propose()` in `src/engine/session.ts` matches phrases.
+- The AI model is real: our own small classifier from [`../peffy-server`](../peffy-server/README.md), about 3 MB, running in the visitor's browser. If it can't load, `propose()` in `src/engine/session.ts` matches phrases instead, and the page says so.
+- Peffy's replies are fixed text, not written by the model.
 - The browser runs a small copy of the rule logic (`src/engine/rules.ts`), not the Peffle library.
 - Everything runs in the visitor's browser, so this is a demonstration, not a security boundary.
 
 ## Next
-A bot server running real Peffle and a model. API keys stay there, never in this site.
-Adding it means allowing its address in the `connect-src` rule in `vite.config.ts`.
+A hosted bot server running the real Peffle library. Adding it means allowing its address in the `connect-src` rule in `vite.config.ts`.
 
 ## Credits
 

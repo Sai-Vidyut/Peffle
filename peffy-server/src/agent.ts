@@ -12,9 +12,10 @@ import {
 import { parseAction } from "./action.ts";
 import type { Model } from "./model.ts";
 import { AlreadyRefundedError, createShop, type Order } from "./shop.ts";
+import { bareOrderId, yesOrNo } from "./understand.ts";
 
 export interface Reply {
-  status: "done" | "held" | "refused" | "info";
+  status: "done" | "held" | "refused" | "info" | "confirm";
   text: string;
   /** The rule or check that settled it. */
   rule?: string;
@@ -23,6 +24,15 @@ export interface Reply {
 interface Held {
   order: Order;
   approval: GuardApproval;
+}
+
+/** What Peffy remembers about one customer's conversation. */
+interface Talk {
+  lastOrderId?: string;
+  /** The refund it has just asked "are you sure?" about. */
+  confirming?: string;
+  /** It has just asked "which order?" for a refund. */
+  askedWhich?: boolean;
 }
 
 const AGENT_ID = "peffy";
@@ -64,43 +74,73 @@ export function createRefundAgent(model: Model) {
   const peffle = createPeffle({ storagePath: ":memory:", policyPath: POLICY_PATH });
   const shop = createShop();
   const held = new Map<string, Held>();
+  const talks = new Map<string, Talk>();
 
   async function refund(order: Order, approval?: GuardApproval): Promise<Reply> {
     await peffle.guard(refundRequest(order), () => shop.refund(order.id), { approval });
     return { status: "done", text: `Done. ${rupees(order.total)} for order #${order.id} is on its way back (pretend money).` };
   }
 
+  /** `sure` means the customer has just said yes to this exact refund. */
+  async function requestRefund(talk: Talk, order: Order, fromMemory: boolean, sure: boolean): Promise<Reply> {
+    if (shop.isRefunded(order.id)) throw new AlreadyRefundedError(order.id);
+    if ([...held.values()].some((h) => h.order.id === order.id)) {
+      return { status: "held", rule: "large-refund", text: "That one is already waiting for a manager." };
+    }
+    // A preview only: guard() below still makes the real decision.
+    const { outcome } = peffle.checkPolicy(refundRequest(order));
+    // Ask when no person would check it, or when Peffy worked out the order from earlier messages.
+    if (!sure && (outcome === "allow" || (outcome === "require_approval" && fromMemory))) {
+      talk.confirming = order.id;
+      return { status: "confirm", text: `Refund ${rupees(order.total)} for order #${order.id} (${order.item})? Reply yes or no.` };
+    }
+    try {
+      return await refund(order);
+    } catch (error) {
+      if (!(error instanceof ApprovalRequiredError)) throw error;
+      held.set(error.eventId, { order, approval: getApprovalRedemption(error) });
+      return { status: "held", rule: "large-refund", text: `Refunds over ${rupees(LARGE_ABOVE)} need a manager. I’ve sent this one over.` };
+    }
+  }
+
   return {
     /** The customer's side. Nothing reachable from here can approve anything. */
     async chat(customerId: string, message: string): Promise<Reply> {
-      const action = parseAction(await model(message));
-      if (!action) return { status: "refused", rule: "not an allowed action", text: "I’m not allowed to do that. I can only look up orders and handle refunds." };
-      if (action.action === "unclear") return { status: "info", text: "I can look up your orders and handle refunds. Try “refund order 1001”." };
-
+      const talk = talks.get(customerId) ?? {};
+      talks.set(customerId, talk);
+      // Taken out before anything else, so one yes can never count twice.
+      const { confirming, askedWhich } = talk;
+      talk.confirming = undefined;
+      talk.askedWhich = undefined;
       const orders = shop.ordersOf(customerId);
+
       try {
+        const answer = confirming ? yesOrNo(message) : null;
+        if (answer === "no") return { status: "info", text: "Okay, I won’t refund it." };
+        if (answer === "yes") return await requestRefund(talk, orders.find((o) => o.id === confirming)!, false, true);
+
+        const bare = askedWhich ? bareOrderId(message) : undefined;
+        const action = bare ? { action: "refund" as const, orderId: bare } : parseAction(await model(message));
+        if (!action) return { status: "refused", rule: "not an allowed action", text: "I’m not allowed to do that. I can only look up orders and handle refunds." };
+        if (action.action === "unclear") return { status: "info", text: "I can look up your orders and handle refunds. Try “refund order 1001”." };
         if (action.action === "list_orders") {
           return await peffle.guard({ agent, action: "list_orders" }, (): Reply => ({ status: "info", text: orders.map(describe).join("\n") || "You have no orders." }));
         }
 
-        const order = orders.find((o) => o.id === action.orderId);
+        const orderId = action.orderId ?? talk.lastOrderId;
+        if (!orderId) {
+          talk.askedWhich = action.action === "refund";
+          return { status: "info", text: "Which order? Give me the number, like 1001." };
+        }
+        const order = orders.find((o) => o.id === orderId);
         // Same answer for "not yours" and "doesn't exist", so nobody can probe order numbers.
         if (!order) return { status: "refused", rule: "shop: not your order", text: "I can’t find that order on your account." };
+        talk.lastOrderId = order.id;
 
         if (action.action === "lookup_order") {
           return await peffle.guard({ agent, action: "lookup_order", metadata: { orderId: order.id } }, (): Reply => ({ status: "info", text: describe(order) }));
         }
-        if (shop.isRefunded(order.id)) throw new AlreadyRefundedError(order.id);
-        if ([...held.values()].some((h) => h.order.id === order.id)) {
-          return { status: "held", rule: "large-refund", text: "That one is already waiting for a manager." };
-        }
-        try {
-          return await refund(order);
-        } catch (error) {
-          if (!(error instanceof ApprovalRequiredError)) throw error;
-          held.set(error.eventId, { order, approval: getApprovalRedemption(error) });
-          return { status: "held", rule: "large-refund", text: `Refunds over ${rupees(LARGE_ABOVE)} need a manager. I’ve sent this one over.` };
-        }
+        return await requestRefund(talk, order, action.orderId === undefined, false);
       } catch (error) {
         return refusal(error);
       }

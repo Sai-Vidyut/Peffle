@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
+    "chat": "node src/chat.ts",
     "test": "vitest run",
     "typecheck": "tsc",
     "train": "node training/train.ts",

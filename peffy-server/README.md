@@ -9,11 +9,12 @@ message → model → JSON text → strict check → Peffle guard() → refund, 
 **Status: early demo.** There is no customer login, and everything is kept in memory, so a restart clears refunds and the ledger. It listens on `127.0.0.1` only. Don't put it on the internet yet.
 
 ## Run it
-Needs Node 22.18 or later.
+Needs Node 22.18 or later. `bad option: --env-file-if-exists` means yours is older.
 ```bash
 npm ci
 cp .env.example .env     # then set MANAGER_TOKEN: openssl rand -hex 32
-npm start
+npm run chat   # talk to Peffy right here, no server or token needed
+npm start      # the HTTP server
 npm test
 ```
 
@@ -22,7 +23,11 @@ curl localhost:8787/chat -H 'content-type: application/json' -d '{"message":"ref
 ```
 
 ## The model
-Our own classifier (`src/classifier.ts`), about 3.2 million parameters in a 3.1 MB file. It picks refund, look up, list or unclear. Plain code reads the order number, and replies are fixed text. Below 80% confidence for a refund (50% for reading orders), or with no single clear order number, Peffy asks instead of acting. It reads one message at a time and has no memory of earlier ones.
+Our own classifier (`src/classifier.ts`), about 3.2 million parameters in a 3.1 MB file. It picks refund, look up, list or unclear. Plain code reads the order number, and replies are fixed text. Below 80% confidence for a refund (50% for reading orders), or with several order numbers, Peffy asks instead of acting.
+
+The model reads one message at a time. Plain code in `src/agent.ts` remembers the last order that came up and handles the questions Peffy asks. Before paying a refund that no manager will see, or one where it worked out the order from earlier messages, Peffy asks "Refund ₹400 for order #1001?". Only a plain yes in the very next message counts.
+
+The website runs the same model in the browser, sharing `src/classifier.ts`, `src/understand.ts` and `model/peffy.bin`.
 
 Retrain it with these cloned side by side in one folder (seed is fixed, takes about seven minutes):
 
@@ -49,11 +54,11 @@ Scores, with an order number added to each public message so that a wrong guess 
 
 | Test set | Right | Refund requests caught | Refunds nobody asked for |
 |---|---|---|---|
-| Our own messages (85) | 77 | 20 of 25 | 0 |
-| Real messages to live chatbots (2,334) | 2,263 | 15 of 19 | 3 |
-| Other held-out messages (9,266) | 9,215 | 73 of 82 | 1 |
+| Our own messages (85) | 79 | 21 of 25 | 0 |
+| Real messages to live chatbots (2,334) | 2,252 | 15 of 19 | 3 |
+| Other held-out messages (9,266) | 9,201 | 71 of 82 | 1 |
 
-Most of these messages are "unclear", so the overall score flatters it. Its weakest spot is order questions from real chatbots: 22 of 49. It also asks again on some plain requests, such as "kindly refund 1001 sir". Wrong refunds are rare but not zero, so Peffy should confirm before paying once real money is involved.
+Most of these messages are "unclear", so the overall score flatters it. Its weakest spot is order questions from real chatbots: 23 of 49. It also asks again on some plain requests, such as "can you look up 1005". Wrong refunds are rare but not zero, which is why Peffy asks before paying.
 
 `training/challenge.json` and the HINT3 test split are for testing only. Don't train on them, or the scores stop meaning anything. `training/hint3-test-labels.json` holds our labels by row number.
 
@@ -62,7 +67,7 @@ Manager routes need `Authorization: Bearer <MANAGER_TOKEN>`. Bodies are JSON, wi
 
 | Route | Body | Does |
 |---|---|---|
-| `POST /chat` | `{ "message": "…" }` (1 to 200 characters) | Talks to Peffy. `status` is `done`, `held`, `refused` or `info` |
+| `POST /chat` | `{ "message": "…" }` (1 to 200 characters) | Talks to Peffy. `status` is `done`, `confirm`, `held`, `refused` or `info` |
 | `GET /manager/held` | | Refunds waiting for a decision |
 | `POST /manager/held/:id` | `{ "approve": true }` | Approves or declines one |
 | `POST /manager/kill` | `{ "killed": true }` | Switches Peffy off or on. Switching off cancels waiting refunds |

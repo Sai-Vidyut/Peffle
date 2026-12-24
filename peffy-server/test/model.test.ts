@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRefundAgent } from "../src/agent.ts";
 import { decode, orderIds, type Label } from "../src/classifier.ts";
 import { localModel } from "../src/model.ts";
+import { yesOrNo } from "../src/understand.ts";
 
 const challenge = JSON.parse(readFileSync(new URL("../training/challenge.json", import.meta.url), "utf8")) as Record<Label, string[]>;
 const ask = async (message: string) => JSON.parse(await localModel(message));
@@ -24,9 +25,27 @@ describe("our model", () => {
     expect(right / all).toBeGreaterThanOrEqual(0.85);
   });
 
-  it("won't guess between several orders, or act without one", async () => {
+  it("won't guess between several orders, and leaves a missing one blank", async () => {
     expect(await ask("refund orders 1001 and 1002")).toEqual({ action: "unclear" });
-    expect(await ask("i want a refund")).toEqual({ action: "unclear" });
+    expect(await ask("i want a refund")).toEqual({ action: "refund" });
+    expect(await ask("#1003")).toEqual({ action: "lookup_order", orderId: "1003" });
+  });
+
+  it.each([
+    ["peffy refund order 1001", { action: "refund", orderId: "1001" }],
+    ["order 1001 ka refund krdo pls", { action: "refund", orderId: "1001" }],
+    ["wapis do na", { action: "refund" }],
+    ["kindly refund 1001 sir", { action: "refund", orderId: "1001" }],
+    ["kya", { action: "unclear" }],
+    ["samjha nahi", { action: "unclear" }],
+  ])("understands what early testers typed: %s", async (text, expected) => {
+    expect(await ask(text)).toEqual(expected);
+  });
+
+  it("only takes a plain yes", () => {
+    for (const text of ["yes", "Yes please!", "haan", "ok do it", "ha bhai", "kar do"]) expect(yesOrNo(text), text).toBe("yes");
+    for (const text of ["no", "nahi", "don't", "cancel", "No thanks"]) expect(yesOrNo(text), text).toBe("no");
+    for (const text of ["yes but not that one", "yes refund 1004", "what?", "okay so where is it", ""]) expect(yesOrNo(text), text).toBeNull();
   });
 
   it("doesn't mistake a price for an order number", () => {

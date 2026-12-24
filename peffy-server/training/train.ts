@@ -41,6 +41,9 @@ const id = () => String(1000 + Math.floor(random() * 9000));
 const vary = (text: string) => {
   let out = text;
   if (!/\d{4}/.test(out) && random() < 0.4) out = random() < 0.7 ? `${out} ${pick(["for order ", "order ", "#", "", "- order number "])}${id()}` : `${pick(["order ", "#", ""])}${id()} ${out}`;
+  // Peffy's name and politeness turn up in every kind of message, so they must not mean anything.
+  if (random() < 0.12) out = `${pick(["peffy", "hey peffy", "hi peffy", "peffy,", "hi", "hello", "kindly", "please", "sir", "bhai", "ok", "umm"])} ${out}`;
+  if (random() < 0.12) out = `${out} ${pick(["sir", "please", "pls", "peffy", "bhai", "yaar", "na", "thanks", "asap", "ji"])}`;
   if (random() < 0.25) out = typo(out);
   return out;
 };
