@@ -5,7 +5,7 @@ import { classify, decode, orderIds } from "./classifier.ts";
 export type Model = (message: string) => Promise<string>;
 
 /** Below this, Peffy asks instead of acting. */
-const MIN_CONFIDENCE = 0.7;
+const MIN_CONFIDENCE = 0.8;
 
 const weights = decode(readFileSync(new URL("../model/peffy.bin", import.meta.url)));
 

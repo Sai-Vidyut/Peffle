@@ -22,14 +22,17 @@ curl localhost:8787/chat -H 'content-type: application/json' -d '{"message":"ref
 ```
 
 ## The model
-Our own classifier (`src/classifier.ts`), about 527,000 parameters in a 534 KB file. It picks refund, look up, list or unclear. Plain code reads the order number, and replies are fixed text. Under 70% confidence, or with no single clear order number, Peffy asks instead of acting. It reads one message at a time and has no memory of earlier ones.
+Our own classifier (`src/classifier.ts`), about 527,000 parameters in a 534 KB file. It picks refund, look up, list or unclear. Plain code reads the order number, and replies are fixed text. Under 80% confidence, or with no single clear order number, Peffy asks instead of acting. It reads one message at a time and has no memory of earlier ones.
 
-Retrain it with these cloned side by side in one folder (seed is fixed, takes under a minute):
+Retrain it with these cloned side by side in one folder (seed is fixed, takes about two minutes):
 
 | Dataset | Commit | Licence |
 |---|---|---|
 | [CLINC150](https://github.com/clinc/oos-eval) | `828f809` | CC BY 3.0 |
 | [BANKING77](https://github.com/PolyAI-LDN/task-specific-datasets) | `57ec275` | CC BY 4.0 |
+| [HINT3](https://github.com/hellohaptik/HINT3), messages sent to live chatbots | `99965c8` | ODbL 1.0, contents DbCL 1.0 |
+| [ABCD](https://github.com/asappresearch/abcd) customer service chats | `6b8700c` | MIT |
+| [NLU Evaluation Data](https://github.com/xliuhw/NLU-Evaluation-Data) | `f6071b4` | CC BY 4.0 |
 | [Bitext customer support](https://github.com/bitext/customer-support-llm-chatbot-training-dataset) | `72ea220` | CDLA-Sharing 1.0 |
 
 ```bash
@@ -38,7 +41,19 @@ npm run evaluate -- ../../datasets --misses
 ```
 We relabelled their categories to Peffy's four actions, added order numbers and typos, and mixed in our own patterns from `training/examples.ts`. The datasets themselves are not in this repo.
 
-`training/challenge.json` is for testing only. Don't copy its messages into the training patterns, or the score stops meaning anything.
+To try other settings, use `VALIDATE=1 HIDE=0.3 npm run train -- ../../datasets`, which scores on a held-back tenth of the training data and saves nothing.
+
+Scores, with an order number added to each public message so that a wrong guess would count:
+
+| Test set | Right | Refund requests caught | Refunds nobody asked for |
+|---|---|---|---|
+| Our own messages (85) | 79 | 21 of 25 | 0 |
+| Real messages to live chatbots (2,334) | 2,238 | 14 of 19 | 17 |
+| Other held-out messages (9,240) | 9,199 | 71 of 82 | 4 |
+
+Most of these messages are "unclear", so the overall score flatters it. Its weakest spot is order questions from real chatbots: 16 of 49. It can also misread very short messages such as "Hiii" next to an order number, so Peffy should confirm before paying once real money is involved.
+
+`training/challenge.json` and the HINT3 test split are for testing only. Don't train on them, or the scores stop meaning anything. `training/hint3-test-labels.json` holds our labels by row number.
 
 ## Endpoints
 Manager routes need `Authorization: Bearer <MANAGER_TOKEN>`. Bodies are JSON, with no extra fields.

@@ -31,9 +31,10 @@ await score("challenge, script", scriptedModel, hand);
 await score("challenge, model ", localModel, hand);
 const dir = process.argv[2];
 if (dir && !dir.startsWith("--")) {
-  // Order numbers are added because Peffy won't act without one. This measures the action alone.
-  const { train, heldOut } = publicData(dir);
+  const { train, heldOut, realBots } = publicData(dir);
   const seen = new Set(train.map((e) => e.text.toLowerCase()));
-  const held = heldOut.filter((e) => !seen.has(e.text.toLowerCase())).map((e) => ({ text: `${e.text} order 1001`, label: e.label }));
-  await score("public held-out, model ", localModel, held);
+  // Peffy won't act without an order number, so one is added. That makes this the worst case for wrong refunds.
+  const prepare = (list: Case[]) => list.filter((e) => !seen.has(e.text.toLowerCase())).map((e) => ({ text: `${e.text} order 1001`, label: e.label }));
+  await score("real chatbot messages, model", localModel, prepare(realBots));
+  await score("other held-out messages, model", localModel, prepare(heldOut));
 }

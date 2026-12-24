@@ -4,10 +4,14 @@ import { publicData, type Example } from "./data.ts";
 import { PATTERNS, expand } from "./examples.ts";
 
 const dir = process.argv[2];
-if (!dir) throw new Error("Usage: npm run train -- <folder holding the three datasets>");
-const EPOCHS = 12;
+if (!dir) throw new Error("Usage: npm run train -- <folder holding the datasets>");
+const EPOCHS = 15;
 const RATE = 0.05;
-const PER_EPOCH: Record<Label, number> = { refund: 6000, lookup_order: 6000, list_orders: 3000, unclear: 14000 };
+/** Share of clues hidden on each practice message, so it can't lean on single words. */
+const HIDE = Number(process.env.HIDE ?? 0.3);
+/** Set VALIDATE=1 to keep a tenth of the data back and score on that. Use it to pick settings, not the test sets. */
+const validating = process.env.VALIDATE === "1";
+const PER_EPOCH: Record<Label, number> = { refund: 14000, lookup_order: 14000, list_orders: 5000, unclear: 40000 };
 
 // Fixed seed, so the same data gives the same model.
 let seed = 42;
@@ -34,12 +38,25 @@ const vary = (text: string) => {
   return out;
 };
 
-const pools = Object.fromEntries(LABELS.map((l) => [l, [] as Example[]])) as Record<Label, Example[]>;
-for (const e of publicData(dir).train) pools[e.label].push(e);
+const everything = publicData(dir).train;
+const kept = validating ? everything.filter((_, i) => i % 10 === 0) : [];
+const pools = Object.fromEntries(LABELS.map((l) => [l, new Map<string, Example[]>()])) as Record<Label, Map<string, Example[]>>;
+for (const [i, e] of everything.entries()) {
+  if (validating && i % 10 === 0) continue;
+  const pool = pools[e.label];
+  if (!pool.has(e.source)) pool.set(e.source, []);
+  pool.get(e.source)!.push(e);
+}
+/** Small sets of real messages count for more than their size, or the big template sets drown them out. */
+const pickExample = (pool: Map<string, Example[]>) => {
+  const sets = [...pool.values()];
+  let at = random() * sets.reduce((sum, set) => sum + Math.sqrt(set.length), 0);
+  return pick(sets.find((set) => (at -= Math.sqrt(set.length)) < 0) ?? sets[0]!);
+};
 const draw = (label: Label): string => {
   const pool = pools[label];
-  // Public data has no "list my orders" category, so those are all hand-written.
-  return vary(pool.length === 0 || random() < 0.4 ? expand(pick(PATTERNS[label]), random) : pick(pool).text);
+  // No public set has a "list my orders" category, so those are all hand-written.
+  return vary(pool.size === 0 || random() < 0.3 ? expand(pick(PATTERNS[label]), random) : pickExample(pool).text);
 };
 
 const w: Weights = {
@@ -53,7 +70,7 @@ const step = (name: keyof Weights, i: number, gradient: number) => {
 };
 
 function learn(text: string, target: number): number {
-  const active = features(text);
+  const active = features(text).filter(() => random() >= HIDE);
   if (active.length === 0) return 0;
   const { average, hidden, probabilities } = forward(w, active);
   const back = new Float32Array(HIDDEN);
@@ -74,11 +91,29 @@ function learn(text: string, target: number): number {
   return -Math.log(probabilities[target]!);
 }
 
-console.log(`${PARAMETERS.toLocaleString("en")} parameters;`, Object.entries(pools).map(([l, p]) => `${l} ${p.length}`).join(", "), "public examples");
+console.log(`${PARAMETERS.toLocaleString("en")} parameters;`, LABELS.map((l) => `${l} ${[...pools[l].values()].flat().length}`).join(", "), "public examples");
 for (let epoch = 1; epoch <= EPOCHS; epoch++) {
   const order = LABELS.flatMap((l, i) => Array<number>(PER_EPOCH[l]).fill(i));
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j]!, order[i]!]; }
   const loss = order.reduce((sum, target) => sum + learn(draw(LABELS[target]!), target), 0) / order.length;
   console.log(`epoch ${epoch}: loss ${loss.toFixed(3)}`);
 }
-writeFileSync(new URL("../model/peffy.bin", import.meta.url), encode(w));
+if (validating) {
+  for (const least of [0.5, 0.6, 0.7, 0.8, 0.9]) {
+    const right: Record<string, [number, number]> = {};
+    let wrongRefunds = 0;
+    for (const e of kept) {
+      const { probabilities } = forward(w, features(`${e.text} order 1001`));
+      const best = probabilities.indexOf(Math.max(...probabilities));
+      const got = probabilities[best]! < least ? "unclear" : LABELS[best]!;
+      const key = `${e.label}${/hint3|abcd/.test(e.source) ? " (real chats)" : ""}`;
+      const tally = (right[key] ??= [0, 0]);
+      tally[1]++;
+      if (got === e.label) tally[0]++;
+      else if (got === "refund") wrongRefunds++;
+    }
+    console.log(`confidence ${least}: wrong refunds ${wrongRefunds}; ` + Object.entries(right).map(([k, [ok, all]]) => `${k} ${ok}/${all}`).join(", "));
+  }
+} else {
+  writeFileSync(new URL("../model/peffy.bin", import.meta.url), encode(w));
+}
