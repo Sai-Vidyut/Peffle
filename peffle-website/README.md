@@ -1,35 +1,30 @@
-# Peffle marketing site
+# Peffy
 
-Next.js App Router site for the Peffle npm package (guard, CLI, MCP). It is **not** published to npm; the CLI library lives at the repository root.
+Demo site for [Peffle](https://github.com/Sai-Vidyut/Peffle). Chat with Peffy, a pretend support agent, and try to get a refund past its rules.
 
-## Local development
-
-From this directory:
-
+## Run it
 ```bash
 npm ci
-npm run dev
+npm run dev      # local site
+npm test         # rules, including a check against the real peffle package
+npm run build    # static files in dist/
 ```
+No environment variables or secrets are needed.
 
-Open [http://localhost:3000](http://localhost:3000).
+## Deploy
+Vercel builds this folder. Set **Root Directory** = `peffle-website`; `vercel.json` sets the Vite preset and response headers.
+Pushes to other branches get a preview, and `main` goes to production.
 
-Production build:
+## What is real and what is not
+- Orders and money are made up.
+- There is no AI model yet: `propose()` in `src/engine/session.ts` matches phrases.
+- The browser runs a small copy of the rule logic (`src/engine/rules.ts`), not the Peffle library.
+- Everything runs in the visitor's browser, so this is a demonstration, not a security boundary.
 
-```bash
-npm run build
-npm run start
-```
+## Next
+A bot server running real Peffle and a model. API keys stay there, never in this site.
+Adding it means allowing its address in the `connect-src` rule in `vite.config.ts`.
 
-## Deploy on Vercel
+## Credits
 
-Import the [Peffle](https://github.com/Sai-Vidyut/Peffle) repository and set:
-
-| Setting | Value |
-|---------|--------|
-| **Root Directory** | `peffle-website` |
-| **Framework Preset** | Next.js |
-| **Build Command** | `npm run build` (default) |
-
-No environment variables are required for the current static marketing pages.
-
-Update `metadataBase` in `app/layout.tsx` when a production domain is available.
+Design tokens follow the Linear-inspired `DESIGN.md` from VoltAgent/awesome-design-md (MIT). `src/components/vendor/` holds components from Motion Primitives (MIT, licence included).

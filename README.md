@@ -118,7 +118,7 @@ Without keys, chat works via slash commands only. Set `PEFFLE_AI_PROVIDER=none` 
 
 ### Marketing site
 
-The Next.js site in [`peffle-website/`](./peffle-website/) is **not** published to npm. Deploy on Vercel with **Root Directory** = `peffle-website` (see that README).
+The Vite + React site in [`peffle-website/`](./peffle-website/) is **not** published to npm. Deploy on Vercel with **Root Directory** = `peffle-website` (see that README).
 
 ## Try it (from npm)
 
