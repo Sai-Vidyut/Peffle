@@ -116,6 +116,10 @@ Optional: `PEFFLE_AI_MODEL`, `PEFFLE_GROQ_MODEL`, `PEFFLE_CONFIG_DIR`.
 
 Without keys, chat works via slash commands only. Set `PEFFLE_AI_PROVIDER=none` to disable AI explicitly.
 
+### Example agent
+
+[`peffy-server/`](./peffy-server/) is a small refund agent that runs every action through `guard()`. It is a demo, not published to npm.
+
 ### Marketing site
 
 The Vite + React site in [`peffle-website/`](./peffle-website/) is **not** published to npm. Deploy on Vercel with **Root Directory** = `peffle-website` (see that README).

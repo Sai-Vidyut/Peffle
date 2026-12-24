@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "defaults": { "onNoMatchingRule": "deny" },
+  "budgets": [
+    { "id": "daily-refunds", "scope": "global", "window": "daily", "limit": 2000, "match": { "action": "refund" } }
+  ],
+  "actions": [
+    { "id": "list-orders", "match": { "action": "list_orders" }, "effect": "allow" },
+    { "id": "look-up-order", "match": { "action": "lookup_order" }, "effect": "allow" },
+    { "id": "large-refund", "match": { "action": "refund", "resource": "large" }, "effect": "require_approval" },
+    { "id": "small-refund", "match": { "action": "refund", "resource": "small" }, "effect": "allow" }
+  ]
+}
