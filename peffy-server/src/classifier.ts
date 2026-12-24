@@ -2,9 +2,9 @@
 export const LABELS = ["refund", "lookup_order", "list_orders", "unclear"] as const;
 export type Label = (typeof LABELS)[number];
 
-export const BUCKETS = 16384;
-export const DIM = 32;
-export const HIDDEN = 64;
+export const BUCKETS = 32768;
+export const DIM = 96;
+export const HIDDEN = 128;
 export const PARAMETERS = BUCKETS * DIM + DIM * HIDDEN + HIDDEN + HIDDEN * LABELS.length + LABELS.length;
 
 const MONEY = /(?:₹|\brs\.?|\binr)\s*[\d,]+|\b[\d,]+\s*(?:rupees|rs|inr|bucks)\b/g;
@@ -21,21 +21,26 @@ function hash(text: string): number {
   return (h >>> 0) % BUCKETS;
 }
 
-/** Training and live use share this, so the two can't drift apart. */
-export function features(message: string): number[] {
-  const words = message
+/** Training and live use share everything below, so the two can't drift apart. */
+export function words(message: string): string[] {
+  return message
     .normalize("NFKC").toLowerCase().replace(/[’`]/g, "'")
     .replace(MONEY, " <money> ").replace(ORDER_ID, " <id> ").replace(/\d+/g, " <num> ")
     .match(/<\w+>|[\p{L}\p{M}']+|[?!]/gu) ?? [];
-  const found = new Set<number>();
-  words.forEach((word, i) => {
-    found.add(hash(`w:${word}`));
-    found.add(hash(`b:${words[i - 1] ?? "^"} ${word}`));
-    if (word.startsWith("<")) return;
-    const padded = `_${word}_`;
-    for (const n of [3, 4]) for (let j = 0; j + n <= padded.length; j++) found.add(hash(`c:${padded.slice(j, j + n)}`));
-  });
-  return [...found];
+}
+
+/** A word and its letter groups, so typos still look like the word they came from. */
+export function wordFeatures(word: string): number[] {
+  const found = [hash(`w:${word}`)];
+  if (word.startsWith("<")) return found;
+  const padded = `_${word}_`;
+  for (const n of [3, 4]) for (let j = 0; j + n <= padded.length; j++) found.push(hash(`c:${padded.slice(j, j + n)}`));
+  return found;
+}
+
+export function features(message: string): number[] {
+  const list = words(message);
+  return [...new Set(list.flatMap((word, i) => [hash(`b:${list[i - 1] ?? "^"} ${word}`), ...wordFeatures(word)]))];
 }
 
 export interface Weights {

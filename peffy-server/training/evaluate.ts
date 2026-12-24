@@ -31,8 +31,8 @@ await score("challenge, script", scriptedModel, hand);
 await score("challenge, model ", localModel, hand);
 const dir = process.argv[2];
 if (dir && !dir.startsWith("--")) {
-  const { train, heldOut, realBots } = publicData(dir);
-  const seen = new Set(train.map((e) => e.text.toLowerCase()));
+  const { train, validation, heldOut, realBots } = publicData(dir);
+  const seen = new Set([...train, ...validation].map((e) => e.text.toLowerCase()));
   // Peffy won't act without an order number, so one is added. That makes this the worst case for wrong refunds.
   const prepare = (list: Case[]) => list.filter((e) => !seen.has(e.text.toLowerCase())).map((e) => ({ text: `${e.text} order 1001`, label: e.label }));
   await score("real chatbot messages, model", localModel, prepare(realBots));

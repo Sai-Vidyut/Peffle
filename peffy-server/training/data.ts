@@ -3,7 +3,13 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { Label } from "../src/classifier.ts";
 
-export interface Example { text: string; label: Label; source: string }
+export interface Example {
+  text: string;
+  label: Label;
+  source: string;
+  /** The dataset's own, finer category. Learning it as a side task teaches the model more than four labels can. */
+  intent: string;
+}
 
 function parseCsv(file: string): Record<string, string>[] {
   const rows: string[][] = [[""]];
@@ -37,7 +43,7 @@ function hint3(dir: string, split: "train" | "test"): Example[] {
     parseCsv(join(dir, `HINT3/dataset/v2/${split}/${bot}_${split}.csv`)).flatMap((row, i): Example[] => {
       const text = row.sentence!.trim();
       const intent = row.label!;
-      const example = (l: Label) => [{ text, label: l, source: `hint3-${bot}` }];
+      const example = (l: Label) => [{ text, label: l, source: `hint3-${bot}`, intent }];
       if (split === "test") {
         // These rows mix refunds, refund status and exchanges, so they were labelled by hand.
         const own = (Object.entries(byHand[bot]!) as [Label | "skip", number[]][]).find(([, rows]) => rows.includes(i))?.[0];
@@ -53,13 +59,13 @@ function hint3(dir: string, split: "train" | "test"): Example[] {
 }
 
 /** Opening messages from ABCD's customer service chats, where the reason for writing is known. */
-function abcd(dir: string, split: "train" | "test"): Example[] {
+function abcd(dir: string, split: "train" | "dev" | "test"): Example[] {
   type Chat = { scenario: { flow: string; subflow: string }; original: [string, string][] };
   const all = JSON.parse(gunzipSync(readFileSync(join(dir, "abcd/data/abcd_v1.1.json.gz"))).toString("utf8")) as Record<string, Chat[]>;
   return all[split]!.flatMap(({ scenario: { flow, subflow }, original }): Example[] => {
     const text = original.find(([who, said]) => who === "customer" && said.split(" ").length > 4)?.[1];
     if (!text) return [];
-    const example = (label: Label) => [{ text, label, source: "abcd" }];
+    const example = (label: Label) => [{ text, label, source: "abcd", intent: subflow }];
     const asksBack = /refund|return|money back|reimburs|send (it|this|them) back/i.test(text);
     const asksWhere = /status|where|when|track|update|check|arriv|yet|late/i.test(text);
     if (flow === "product_defect") {
@@ -67,6 +73,9 @@ function abcd(dir: string, split: "train" | "test"): Example[] {
       return asksBack && subflow !== "refund_update" && !/status|policy/i.test(text) ? example("refund") : [];
     }
     if (flow === "shipping_issue" && subflow === "status") return asksWhere ? example("lookup_order") : [];
+    if ((subflow === "missing" || /^status_delivery/.test(subflow)) && !asksBack) {
+      return /arriv|receiv|deliver|where|late|miss|got|come|here/i.test(text) ? example("lookup_order") : [];
+    }
     if (flow === "shipping_issue" || flow === "order_issue") return [];
     return asksBack ? [] : example("unclear");
   });
@@ -79,24 +88,38 @@ function homeAssistant(dir: string): Example[] {
   const answer = head!.indexOf("answer");
   // Takeaway messages are about real orders, so calling them "unclear" would confuse it.
   return rows.filter((r) => r.length === head!.length && r[scenario] !== "takeaway" && r[answer] !== "null")
-    .map((r) => ({ text: r[answer]!, label: "unclear" as const, source: "nlu-evaluation" }));
+    .map((r) => ({ text: r[answer]!, label: "unclear" as const, source: "nlu-evaluation", intent: `${r[scenario]}_${r[head!.indexOf("intent")]}` }));
 }
 
-/** Reads the public datasets. `heldOut` and `realBots` are never trained on. */
-export function publicData(dir: string): { train: Example[]; heldOut: Example[]; realBots: Example[] } {
+/** Reads the public datasets. `heldOut`, `realBots` and `validation` are not in `train`. */
+export function publicData(dir: string): { train: Example[]; heldOut: Example[]; realBots: Example[]; validation: Example[] } {
   const bitext = parseCsv(join(dir, "customer-support-llm-chatbot-training-dataset/data/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv"))
-    .map((r) => ({ text: r.instruction!.replace(/\{\{Order Number\}\}/g, "1234").replace(/\{\{.*?\}\}/g, ""), label: label(r.intent!), source: "bitext" }));
+    .map((r) => ({ text: r.instruction!.replace(/\{\{Order Number\}\}/g, "1234").replace(/\{\{.*?\}\}/g, ""), label: label(r.intent!), source: "bitext", intent: r.intent! }));
   const banking = (split: string) =>
     parseCsv(join(dir, `task-specific-datasets/banking_data/${split}.csv`))
-      .map((r) => ({ text: r.text!.trim(), label: label(r.category!), source: "banking77" }))
+      .map((r) => ({ text: r.text!.trim(), label: label(r.category!), source: "banking77", intent: r.category! }))
       // This category mixes in plain cancellations, which Peffy can't do.
       .filter((e) => e.label !== "refund" || /refund|money back|return|reimburs/i.test(e.text));
   const clinc = JSON.parse(readFileSync(join(dir, "oos-eval/data/data_full.json"), "utf8")) as Record<string, [string, string][]>;
-  const fromClinc = (split: string) => clinc[split]!.map(([text, intent]) => ({ text, label: label(intent), source: "clinc150" }));
+  const fromClinc = (split: string) => clinc[split]!.map(([text, intent]) => ({ text, label: label(intent), source: "clinc150", intent }));
   const unique = [...new Map(bitext.map((e) => [e.text, e])).values()];
   return {
-    train: [...unique, ...banking("train"), ...fromClinc("train"), ...fromClinc("oos_train"), ...hint3(dir, "train"), ...abcd(dir, "train"), ...homeAssistant(dir)],
+    train: [...unique, ...banking("train"), ...fromClinc("train"), ...fromClinc("oos_train"), ...abcd(dir, "train"), ...homeAssistant(dir)],
+    // Chatbots the rest of the data knows nothing about, so they show how it copes with a new shop.
+    validation: [...hint3(dir, "train"), ...abcd(dir, "dev")],
     realBots: hint3(dir, "test"),
     heldOut: [...banking("test"), ...fromClinc("test"), ...fromClinc("oos_test"), ...abcd(dir, "test")],
   };
+}
+
+/** Plain customer service text with no labels, for learning which words go together. Leaves out all validation and test chats. */
+export function rawText(dir: string): string[] {
+  type Chat = { original: [string, string][] };
+  const chats = JSON.parse(gunzipSync(readFileSync(join(dir, "abcd/data/abcd_v1.1.json.gz"))).toString("utf8")) as Record<string, Chat[]>;
+  const answers = parseCsv(join(dir, "customer-support-llm-chatbot-training-dataset/data/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv"));
+  return [
+    ...chats.train!.flatMap((c) => c.original.filter(([who]) => who !== "action").map(([, said]) => said)),
+    ...answers.map((r) => `${r.instruction} ${r.response}`.replace(/\{\{.*?\}\}/g, "1234")),
+    ...publicData(dir).train.map((e) => e.text),
+  ];
 }
