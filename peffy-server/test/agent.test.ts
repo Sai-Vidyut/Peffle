@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createRefundAgent, type RefundAgent } from "../src/agent.ts";
-import { scriptedModel, type Model } from "../src/model.ts";
+import type { Model } from "../src/model.ts";
+import { scriptedModel } from "./scripted-model.ts";
 
 let agent: RefundAgent;
 afterEach(() => agent.close());

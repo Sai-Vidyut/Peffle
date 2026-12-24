@@ -9,7 +9,9 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
     "test": "vitest run",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "train": "node training/train.ts",
+    "evaluate": "node training/evaluate.ts"
   },
   "dependencies": {
     "peffle": "^0.3.0",

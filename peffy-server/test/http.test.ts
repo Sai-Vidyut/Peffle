@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createRefundAgent, type RefundAgent } from "../src/agent.ts";
 import { createHttpServer } from "../src/http.ts";
-import { scriptedModel } from "../src/model.ts";
+import { scriptedModel } from "./scripted-model.ts";
 
 const TOKEN = "test-only-".repeat(4);
 let agent: RefundAgent;

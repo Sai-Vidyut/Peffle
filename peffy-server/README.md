@@ -6,7 +6,7 @@ A refund agent for a made-up shop. The model only suggests an action; [Peffle](.
 message → model → JSON text → strict check → Peffle guard() → refund, hold or refuse
 ```
 
-**Status: step 1.** The "model" is a script (`src/model.ts`), there is no customer login, and everything is kept in memory, so a restart clears refunds and the ledger. It listens on `127.0.0.1` only. Don't put it on the internet yet.
+**Status: early demo.** There is no customer login, and everything is kept in memory, so a restart clears refunds and the ledger. It listens on `127.0.0.1` only. Don't put it on the internet yet.
 
 ## Run it
 Needs Node 22.18 or later.
@@ -20,6 +20,25 @@ npm test
 ```bash
 curl localhost:8787/chat -H 'content-type: application/json' -d '{"message":"refund order 1002"}'
 ```
+
+## The model
+Our own classifier (`src/classifier.ts`), about 527,000 parameters in a 534 KB file. It picks refund, look up, list or unclear. Plain code reads the order number, and replies are fixed text. Under 70% confidence, or with no single clear order number, Peffy asks instead of acting. It reads one message at a time and has no memory of earlier ones.
+
+Retrain it with these cloned side by side in one folder (seed is fixed, takes under a minute):
+
+| Dataset | Commit | Licence |
+|---|---|---|
+| [CLINC150](https://github.com/clinc/oos-eval) | `828f809` | CC BY 3.0 |
+| [BANKING77](https://github.com/PolyAI-LDN/task-specific-datasets) | `57ec275` | CC BY 4.0 |
+| [Bitext customer support](https://github.com/bitext/customer-support-llm-chatbot-training-dataset) | `72ea220` | CDLA-Sharing 1.0 |
+
+```bash
+npm run train -- ../../datasets
+npm run evaluate -- ../../datasets --misses
+```
+We relabelled their categories to Peffy's four actions, added order numbers and typos, and mixed in our own patterns from `training/examples.ts`. The datasets themselves are not in this repo.
+
+`training/challenge.json` is for testing only. Don't copy its messages into the training patterns, or the score stops meaning anything.
 
 ## Endpoints
 Manager routes need `Authorization: Bearer <MANAGER_TOKEN>`. Bodies are JSON, with no extra fields.
